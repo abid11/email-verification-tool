@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://email-verification-tool.vercel.app/sitemap.xml
+Sitemap: https://email-verification-tool-phi.vercel.app/sitemap.xml

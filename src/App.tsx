@@ -8,7 +8,7 @@ import { AboutPage, ContactPage, PrivacyPage } from './components/InfoPages';
 import { getBlogPostBySlug } from './data/blogPosts';
 
 const COOKIE_KEY = 'evt_cookie_consent_v1';
-const BASE_CANONICAL = 'https://email-verification-tool.vercel.app';
+const BASE_CANONICAL = 'https://email-verification-tool-phi.vercel.app';
 
 function normalizePath(rawPath: string): string {
   const clean = rawPath.split('?')[0].split('#')[0];
