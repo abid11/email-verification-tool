@@ -15,22 +15,30 @@ export function AboutPage({ onNavigate }: PageProps) {
         <p>
           Email Verification Tool is a free, browser-based utility designed to inspect email syntax,
           identify disposable and temporary domains, flag role-based prefixes, classify free versus
-          custom business domains, suggest fixes for common typing errors, and calculate a
-          transparent 0 to 100 risk score.
+          custom business domains, suggest fixes for common typing errors, calculate a transparent
+          0 to 100 risk score, and perform live DNS MX lookups via Google Public DNS (
+          <code>dns.google</code>).
         </p>
 
         <h2>Why honesty comes first</h2>
         <p>
           Many free websites claim to “verify” an email address instantly from a browser page while
           stamping green “Deliverable” badges on every valid-looking string. Technically, a web
-          browser cannot open raw SMTP connections on port 25 or run low-level DNS MX queries
-          without transmitting your data to a remote server.
+          browser can query public DNS-over-HTTPS resolvers such as <code>dns.google</code> for MX
+          records, but it cannot open raw SMTP connections on port 25 to probe an individual mailbox.
         </p>
         <p>
-          We chose the opposite trade-off: complete transparency and local privacy. Every check on
-          this site runs strictly inside your browser tab using deterministic rules and curated
-          reference lists. We never pretend to check mailbox existence, and we never upload your
-          addresses anywhere.
+          Even when valid MX records exist, a mail server can still reject a recipient—for example
+          returning <code>554 5.7.1 Relay access denied</code> if the mailbox or domain is not
+          provisioned on that server. That is why we never label an address “verified” or
+          “deliverable”.
+        </p>
+
+        <h2>Privacy-first domain lookups</h2>
+        <p>
+          All syntax validation, disposable matching, role checks, typo detection, and risk scoring
+          run locally inside your browser tab. When a DNS MX lookup runs, <strong>only the domain
+          name</strong> (never the full email address) is sent to <code>dns.google</code>.
         </p>
 
         <h2>Who this tool is built for</h2>
@@ -40,19 +48,19 @@ export function AboutPage({ onNavigate }: PageProps) {
             importing contacts into a newsletter platform.
           </li>
           <li>
-            <strong>Developers and QA testers</strong> double-checking syntax rules, plus-addressing
-            support, and edge cases locally.
+            <strong>Developers and QA testers</strong> double-checking syntax rules, DNS MX setup,
+            plus-addressing support, and edge cases.
           </li>
           <li>
-            <strong>Operations teams</strong> who want quick typo suggestions and disposable domain
-            flags without handing customer lists to third-party APIs.
+            <strong>Operations teams</strong> who want quick typo suggestions, missing-MX checks,
+            and disposable domain flags without uploading customer lists to third-party APIs.
           </li>
         </ul>
 
         <h2>No accounts, no fees, no tracking before consent</h2>
         <p>
-          You do not need to create an account or supply an API key. All rules load with the page,
-          making the tool usable offline once opened.
+          You do not need to create an account or supply an API key. Syntax and risk rules load with
+          the page, and Bulk Mode lets you switch DNS MX lookups on or off whenever you choose.
         </p>
       </div>
 
@@ -86,20 +94,36 @@ export function PrivacyPage() {
 
       <div className="article-prose mt-6">
         <blockquote>
-          Short summary: Every email address you type or paste is processed locally inside your web
-          browser. No email addresses are sent to our servers or any third party, and no SMTP, MX,
-          or DNS mailbox checks are performed.
+          Short summary: Syntax checks, risk scoring, and list exports run locally inside your
+          browser. Live DNS MX lookups send <strong>only the domain name</strong> (never the full
+          email address) to Google Public DNS (<code>dns.google</code>). No SMTP handshake is
+          performed, and full email addresses are never sent to our servers.
         </blockquote>
 
-        <h2>1. Local-only email analysis</h2>
+        <h2>1. Local syntax and risk analysis</h2>
         <p>
-          Both Single Email Checker and Bulk List Checker execute entirely in client-side
-          JavaScript inside your browser. When you check an address, extract emails from text, sort
-          results, or export CSV and TXT files, those operations occur exclusively in your device’s
-          memory.
+          Both Single Email Checker and Bulk List Checker perform syntax validation, disposable
+          domain matching, role-based checks, free-provider classification, typo suggestions,
+          deduplication, sorting, and CSV/TXT exports entirely in client-side JavaScript inside your
+          browser.
         </p>
 
-        <h2>2. Browser localStorage</h2>
+        <h2>2. Live DNS MX lookups (domain only)</h2>
+        <p>
+          When checking a syntax-valid address in Single Mode—or when “Check MX for unique domains”
+          is enabled in Bulk Mode—your browser sends a CORS-enabled DNS-over-HTTPS query to{' '}
+          <code>https://dns.google/resolve?name=DOMAIN&amp;type=MX</code>. Only the domain portion
+          after the <code>@</code> sign is transmitted; the local part and full email address are
+          never included in that request. Standard Google Public DNS privacy terms apply to DNS
+          queries made to <code>dns.google</code>.
+        </p>
+        <p>
+          No SMTP handshake is performed, so an MX lookup only reports DNS routing records—it cannot
+          confirm whether a mailbox exists or will avoid errors such as{' '}
+          <code>554 Relay access denied</code>.
+        </p>
+
+        <h2>3. Browser localStorage</h2>
         <p>We use your browser’s <code>localStorage</code> for two limited purposes:</p>
         <ul>
           <li>
@@ -113,14 +137,14 @@ export function PrivacyPage() {
           </li>
         </ul>
 
-        <h2>3. Cookies and analytics</h2>
+        <h2>4. Cookies and analytics</h2>
         <p>
           No tracking scripts, advertising pixels, or third-party analytics run before consent—and
           this application itself makes zero tracking calls. If you decline optional storage via the
           consent banner, only your preference flag is kept to honour your choice.
         </p>
 
-        <h2>4. External fonts and hosting</h2>
+        <h2>5. External fonts and hosting</h2>
         <p>
           When online, this site requests web fonts from Google Fonts to render typography clearly.
           Static hosting providers (such as Vercel) may record standard anonymous HTTP request logs
@@ -128,7 +152,7 @@ export function PrivacyPage() {
           addresses entered into the tool are included in page URLs or server requests.
         </p>
 
-        <h2>5. Contact form</h2>
+        <h2>6. Contact form</h2>
         <p>
           Our Contact page uses a standard <code>mailto:</code> link that opens your own email
           client. We do not store contact form submissions in a hidden backend database.

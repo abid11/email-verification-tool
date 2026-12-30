@@ -199,10 +199,10 @@ export function BlogArticlePage({ post, onNavigate }: BlogArticlePageProps) {
         <div className="mt-12 p-6 rounded-xl bg-white border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h2 className="font-display text-base font-semibold text-slate-900">
-              Try the local syntax &amp; risk checker
+              Try the syntax, risk &amp; DNS MX checker
             </h2>
             <p className="text-sm text-slate-600 mt-1">
-              Test one address or clean a spreadsheet inside your browser—nothing is sent to a server.
+              Test one address or clean a spreadsheet. Only the domain is queried via dns.google for MX records; full email addresses stay in your browser.
             </p>
           </div>
           <div className="flex items-center gap-2.5 shrink-0">

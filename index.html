@@ -3,14 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Email Verification Tool — Check Email Syntax &amp; Risk Online Free</title>
+    <title>Email Verification Tool — Check Email Syntax, Risk &amp; DNS MX Free</title>
     <meta
       name="description"
-      content="Check email syntax, disposable domains, role-based addresses, typos, and risk scores free in your browser. Local-only analysis with no SMTP or mailbox checks."
+      content="Check email syntax, disposable domains, typos, risk scores, and live DNS MX records via dns.google (domain only). No SMTP handshake; mailbox existence is not guaranteed."
     />
     <meta
       name="keywords"
-      content="email verification tool, email syntax checker, disposable email detector, bulk email checker, email typo checker, role based email checker, email risk score, free email validator"
+      content="email verification tool, email syntax checker, dns mx lookup, mx record checker, disposable email detector, bulk email checker, email typo checker, role based email checker, email risk score"
     />
     <link rel="canonical" href="https://email-verification-tool-phi.vercel.app/" />
     <meta name="robots" content="index, follow" />
@@ -21,18 +21,18 @@
     <meta property="og:locale" content="en_GB" />
     <meta property="og:site_name" content="Email Verification Tool" />
     <meta property="og:url" content="https://email-verification-tool-phi.vercel.app/" />
-    <meta property="og:title" content="Email Verification Tool — Check Email Syntax &amp; Risk Online Free" />
+    <meta property="og:title" content="Email Verification Tool — Check Email Syntax, Risk &amp; DNS MX Free" />
     <meta
       property="og:description"
-      content="Check email syntax, disposable domains, role-based addresses, typos, and risk scores free in your browser. No emails are sent to a server."
+      content="Check email syntax, disposable domains, typos, risk scores, and live DNS MX records via dns.google (domain only, never full email). No SMTP mailbox handshake performed."
     />
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Email Verification Tool — Check Email Syntax &amp; Risk Online Free" />
+    <meta name="twitter:title" content="Email Verification Tool — Check Email Syntax, Risk &amp; DNS MX Free" />
     <meta
       name="twitter:description"
-      content="Check email syntax, disposable domains, role-based addresses, typos, and risk scores locally in your browser."
+      content="Check email syntax, disposable domains, typos, risk scores, and live DNS MX records via dns.google (domain only). Mailbox existence is not guaranteed."
     />
 
     <!-- Fonts -->
@@ -53,16 +53,18 @@
         "applicationCategory": "UtilitiesApplication",
         "operatingSystem": "All",
         "inLanguage": "en-GB",
-        "description": "Free browser-based email syntax and risk checker featuring disposable domain detection, role-based detection, free provider detection, typo suggestions, transparent 0-100 risk scoring, and bulk CSV/TXT export. No SMTP, MX, or DNS mailbox checks are performed; all analysis runs locally in the browser.",
+        "description": "Free browser-based email syntax, risk, and live DNS MX checker using Google Public DNS (dns.google). Only the domain (never the full email address) is queried for MX records. No SMTP handshake is performed, so mailbox existence and deliverability are not guaranteed.",
         "featureList": [
           "Detailed email syntax checking",
+          "Live DNS MX lookup via Google Public DNS (domain only)",
+          "Null MX and NXDOMAIN detection",
           "Disposable and temporary domain detection",
           "Role-based prefix detection",
           "Free provider vs custom domain classification",
           "Edit-distance typo suggestions with one-click apply",
-          "Transparent 0-100 risk score breakdown",
-          "Bulk email extraction, filtering, sorting, CSV and TXT export",
-          "Local browser-only execution with recent checks history"
+          "Transparent 0-100 risk score breakdown updated with MX status",
+          "Bulk email extraction, filtering, sorting, CSV and TXT export with MX columns",
+          "Local browser recent checks history"
         ],
         "offers": {
           "@type": "Offer",
@@ -80,18 +82,26 @@
         "mainEntity": [
           {
             "@type": "Question",
-            "name": "Does this tool verify that an email mailbox actually exists?",
+            "name": "Why did an address with MX records still bounce (554 Relay access denied)?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "No. A web browser cannot perform SMTP handshakes, DNS lookups, or MX record checks directly. This tool checks syntax, disposable domain lists, role-based prefixes, free providers, typo patterns, and risk heuristics only. It never confirms whether a mailbox exists or can receive mail."
+              "text": "MX records only tell sending servers which mail host handles email for a domain—they do not prove that a specific mailbox exists or that the domain is actively configured on that host. For example, info@macinsluxe.com has valid MX records (5 mx1.hostinger.in, 10 mx2.hostinger.in) yet bounced with '554 5.7.1 Relay access denied' because the mail server rejected the recipient (such as a mailbox or domain not provisioned on that server). Without an SMTP handshake, a browser cannot detect that rejection."
             }
           },
           {
             "@type": "Question",
-            "name": "Are my email addresses sent to a server or stored online?",
+            "name": "Does this tool verify that an email mailbox actually exists?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "No. Every check runs completely inside your browser using JavaScript. No email addresses leave your device. Recent single-check history is stored only in your browser's localStorage and can be cleared at any time."
+              "text": "No. This tool runs syntax, risk heuristics, and a live DNS MX lookup via Google Public DNS (dns.google) to confirm whether the domain has mail exchange records configured. Still, no SMTP handshake is performed, so mailbox existence and deliverability are not guaranteed."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What data is sent over the network when I check an email?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "All syntax checks, disposable domain matching, role-based detection, free-provider checks, typo suggestions, and risk scoring run locally in your browser. For the live DNS MX lookup, only the domain part (never the full email address) is sent to Google Public DNS (dns.google). Full email addresses are never sent to our servers."
             }
           },
           {
@@ -115,7 +125,7 @@
             "name": "How is the 0 to 100 risk score calculated?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "The score starts at a low baseline and adds or subtracts transparent points for each detected signal, including invalid syntax, disposable domains, role-based prefixes, suspected typos, suspicious keywords, free providers, plus-addressing, and unusual character patterns. You can inspect every factor in the breakdown."
+              "text": "The score starts at a low baseline of 10 points and adds or subtracts transparent points for each detected signal, including invalid syntax, disposable domains, role-based prefixes, suspected typos, suspicious keywords, free providers, plus-addressing, and live DNS MX results (No MX +45, Null MX +60, NXDOMAIN +60, lookup failed +10, MX found +0)."
             }
           },
           {
@@ -123,15 +133,15 @@
             "name": "How many emails can I analyse in Bulk Mode?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Bulk Mode is designed to process 1,000 or more email addresses efficiently inside your browser. It supports newline, comma, and semicolon-separated lists as well as extracting email-like strings from pasted text, then lets you filter, sort, copy, and export to CSV or TXT."
+              "text": "Bulk Mode is designed to process 1,000 or more email addresses efficiently inside your browser. Syntax and risk results display immediately, and optional DNS MX checks run for unique syntax-valid domains with concurrency limit 5 and per-domain caching."
             }
           },
           {
             "@type": "Question",
-            "name": "Does this tool work offline?",
+            "name": "What happens if I am offline or the DNS MX lookup times out?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. Once the page and its assets are loaded in your browser, all syntax rules, disposable domain lists, role prefixes, and typo checks run locally with no external API calls."
+              "text": "All syntax rules, disposable domain lists, role prefixes, free-provider lists, and typo checks still run locally in your browser. If the dns.google MX query fails or times out after 6 seconds, the tool shows 'Lookup failed' (unknown, +10 points) rather than guessing."
             }
           },
           {

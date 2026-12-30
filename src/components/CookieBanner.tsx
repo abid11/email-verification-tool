@@ -21,8 +21,9 @@ export function CookieBanner({
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <p className="text-xs sm:text-sm text-slate-700 leading-snug max-w-2xl">
-          This site runs all email checks locally in your browser with zero tracking before consent.
-          We use essential localStorage to save your choice and optional recent-check history.{' '}
+          Syntax and risk checks run locally with zero tracking before consent; DNS MX queries send
+          only the domain to <span className="font-mono">dns.google</span>. We use essential
+          localStorage for your choice and recent-check history.{' '}
           <a
             href="/privacy"
             onClick={(e) => {

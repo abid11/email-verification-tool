@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -7,25 +7,35 @@ import {
   CheckCircle2,
   Copy,
   History,
+  Loader2,
+  RefreshCw,
   Trash2,
 } from 'lucide-react';
 import {
   analyzeEmail,
+  applyMxToAnalysis,
   formatSingleReport,
   type EmailAnalysis,
 } from '../lib/emailChecker';
+import {
+  clearCachedMx,
+  lookupDomainMx,
+  mxStatusShortLabel,
+  type MxLookupResult,
+} from '../lib/dnsMx';
 import { RiskMeter } from './RiskMeter';
 
 const HISTORY_KEY = 'evt_recent_checks_v1';
 const MAX_HISTORY = 12;
 
-const EXAMPLE_EMAILS = [
-  'sarah.miller@gmail.com',
-  'admin@company.com',
-  'test@mailinator.com',
-  'name@gamil.com',
-  'invalid@@x',
-  'first.last+tag@outlook.com',
+const EXAMPLE_EMAILS: Array<{ email: string; note?: string }> = [
+  { email: 'info@macinsluxe.com', note: 'MX-found example' },
+  { email: 'sarah.miller@gmail.com' },
+  { email: 'admin@company.com' },
+  { email: 'test@mailinator.com' },
+  { email: 'name@gamil.com' },
+  { email: 'invalid@@x' },
+  { email: 'first.last+tag@outlook.com' },
 ];
 
 function loadHistory(): EmailAnalysis[] {
@@ -44,6 +54,7 @@ export function SingleChecker() {
   const [result, setResult] = useState<EmailAnalysis | null>(null);
   const [history, setHistory] = useState<EmailAnalysis[]>(() => loadHistory());
   const [copied, setCopied] = useState(false);
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
     try {
@@ -53,21 +64,65 @@ export function SingleChecker() {
     }
   }, [history]);
 
+  const upsertHistory = (entry: EmailAnalysis) => {
+    setHistory((prev) => {
+      const filtered = prev.filter((item) => item.normalized !== entry.normalized);
+      return [entry, ...filtered].slice(0, MAX_HISTORY);
+    });
+  };
+
+  const runMxForAnalysis = async (
+    baseAnalysis: EmailAnalysis,
+    reqId: number,
+    bypassCache = false
+  ) => {
+    if (!baseAnalysis.syntaxValid || !baseAnalysis.domain) return;
+
+    const checkingMx: MxLookupResult = {
+      domain: baseAnalysis.domain,
+      status: 'checking',
+      records: [],
+      message: `Querying Google Public DNS (dns.google) for ${baseAnalysis.domain} MX records…`,
+    };
+
+    const withChecking: EmailAnalysis = { ...baseAnalysis, mx: checkingMx };
+    setResult(withChecking);
+
+    if (bypassCache) {
+      clearCachedMx(baseAnalysis.domain);
+    }
+
+    const mxResult = await lookupDomainMx(baseAnalysis.domain, { bypassCache });
+    if (requestIdRef.current !== reqId) return;
+
+    const updated = applyMxToAnalysis(baseAnalysis, mxResult);
+    setResult(updated);
+    upsertHistory(updated);
+  };
+
   const runCheck = (emailToCheck: string) => {
     const trimmed = emailToCheck.trim();
     if (!trimmed) {
+      requestIdRef.current++;
       setResult(null);
       return;
     }
+
+    const reqId = ++requestIdRef.current;
     const analysis = analyzeEmail(trimmed);
-    setResult(analysis);
     setCopied(false);
-    setHistory((prev) => {
-      const filtered = prev.filter(
-        (item) => item.normalized !== analysis.normalized
-      );
-      return [analysis, ...filtered].slice(0, MAX_HISTORY);
-    });
+    setResult(analysis);
+    upsertHistory(analysis);
+
+    if (analysis.syntaxValid && analysis.domain) {
+      void runMxForAnalysis(analysis, reqId);
+    }
+  };
+
+  const handleRetryMx = () => {
+    if (!result || !result.syntaxValid || !result.domain) return;
+    const reqId = ++requestIdRef.current;
+    void runMxForAnalysis(result, reqId, true);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -105,16 +160,137 @@ export function SingleChecker() {
     }
   };
 
+  const renderMxCard = (current: EmailAnalysis) => {
+    if (!current.syntaxValid || !current.domain) {
+      return null;
+    }
+
+    const mx = current.mx;
+    const status = mx?.status ?? 'idle';
+
+    const containerClass =
+      status === 'found'
+        ? 'bg-emerald-50/60 border-emerald-200'
+        : status === 'no_mx' || status === 'null_mx' || status === 'nxdomain'
+        ? 'bg-red-50 border-red-200'
+        : status === 'error'
+        ? 'bg-amber-50 border-amber-200'
+        : 'bg-slate-50 border-slate-200';
+
+    const headingClass =
+      status === 'found'
+        ? 'text-emerald-900'
+        : status === 'no_mx' || status === 'null_mx' || status === 'nxdomain'
+        ? 'text-red-900'
+        : status === 'error'
+        ? 'text-amber-900'
+        : 'text-slate-900';
+
+    return (
+      <div
+        className={`p-4 sm:p-5 rounded-lg border ${containerClass}`}
+        aria-live="polite"
+        aria-label="DNS MX record check"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center gap-2">
+              {status === 'checking' && (
+                <Loader2 className="w-4 h-4 text-brand-700 animate-spin shrink-0" aria-hidden="true" />
+              )}
+              {status === 'found' && (
+                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+              )}
+              {(status === 'no_mx' || status === 'null_mx' || status === 'nxdomain') && (
+                <AlertCircle className="w-4 h-4 text-red-700 shrink-0" aria-hidden="true" />
+              )}
+              {status === 'error' && (
+                <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+              )}
+              <h3 className={`font-display text-sm font-semibold ${headingClass}`}>
+                DNS MX check — {mxStatusShortLabel(mx)}
+              </h3>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+              {mx?.message ?? 'Ready to look up MX records.'}
+            </p>
+          </div>
+
+          {status === 'error' && (
+            <button
+              type="button"
+              onClick={handleRetryMx}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-950 bg-amber-200 hover:bg-amber-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start"
+            >
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              Retry MX lookup
+            </button>
+          )}
+        </div>
+
+        {status === 'found' && mx && mx.records.length > 0 && (
+          <div className="mt-3 pt-3 border-t border-emerald-200/80">
+            <p className="text-xs font-medium text-slate-600 mb-2">
+              MX records sorted by priority (lowest tried first):
+            </p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr className="text-slate-500 border-b border-emerald-200/60">
+                    <th className="py-1.5 pr-4 font-medium w-24">Priority</th>
+                    <th className="py-1.5 font-medium">Mail server host</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-emerald-100">
+                  {mx.records.map((rec) => (
+                    <tr key={`${rec.priority}-${rec.host}`}>
+                      <td className="py-1.5 pr-4 font-mono tabular-nums text-slate-800">
+                        {rec.priority}
+                      </td>
+                      <td className="py-1.5 font-mono text-slate-900 break-all">
+                        {rec.host}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-3 text-xs text-slate-600 leading-relaxed">
+              Only the domain (<span className="font-mono">{current.domain}</span>) was sent to{' '}
+              <span className="font-mono">dns.google</span>. Because no SMTP handshake is performed,
+              a domain with MX records can still bounce (for example{' '}
+              <span className="font-mono">554 5.7.1 Relay access denied</span>) if the specific
+              mailbox or domain is not provisioned on that mail server.
+            </p>
+          </div>
+        )}
+
+        {status === 'null_mx' && (
+          <p className="mt-2 font-mono text-xs text-red-900">
+            Record returned: 0 . (RFC 7505 Null MX)
+          </p>
+        )}
+
+        {status !== 'found' && status !== 'checking' && (
+          <p className="mt-2 text-xs text-slate-600">
+            Query source: Google Public DNS (<span className="font-mono">dns.google</span>) — only{' '}
+            <span className="font-mono">{current.domain}</span> was sent, never the full email address.
+          </p>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-8">
       {/* Main checker panel */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-8">
-        <form onSubmit={handleSubmit} noValidate aria-label="Single email syntax and risk checker">
+        <form onSubmit={handleSubmit} noValidate aria-label="Single email syntax, risk, and DNS MX checker">
           <label
             htmlFor="single-email-input"
             className="block text-sm font-medium text-slate-800 mb-2"
           >
-            Enter an email address to check locally
+            Enter an email address to check syntax, risk, and DNS MX records
           </label>
           <div className="flex flex-col sm:flex-row gap-3">
             <input
@@ -141,14 +317,23 @@ export function SingleChecker() {
         {/* Interactive example buttons */}
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <span className="text-xs font-medium text-slate-500 mr-1">Try example:</span>
-          {EXAMPLE_EMAILS.map((example) => (
+          {EXAMPLE_EMAILS.map(({ email, note }) => (
             <button
-              key={example}
+              key={email}
               type="button"
-              onClick={() => handleExample(example)}
-              className="px-2.5 py-1.5 text-xs font-mono text-slate-700 bg-slate-100 hover:bg-brand-50 hover:text-brand-800 hover:border-brand-200 border border-slate-200 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+              onClick={() => handleExample(email)}
+              className={`px-2.5 py-1.5 text-xs font-mono border rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                note
+                  ? 'text-brand-800 bg-brand-50 border-brand-200 hover:bg-brand-100'
+                  : 'text-slate-700 bg-slate-100 border-slate-200 hover:bg-brand-50 hover:text-brand-800 hover:border-brand-200'
+              }`}
             >
-              {example}
+              {email}
+              {note ? (
+                <span className="font-sans text-[11px] text-brand-700 ml-1.5">
+                  ({note})
+                </span>
+              ) : null}
             </button>
           ))}
         </div>
@@ -181,7 +366,7 @@ export function SingleChecker() {
                   {result.input}
                 </p>
                 <p className="text-xs text-slate-500">
-                  Local syntax and risk assessment only — no SMTP, MX, or DNS mailbox check was performed.
+                  Syntax, risk, and domain-only DNS MX lookup — no SMTP mailbox handshake performed.
                 </p>
               </div>
 
@@ -203,6 +388,9 @@ export function SingleChecker() {
                 )}
               </button>
             </div>
+
+            {/* Distinct DNS MX check card */}
+            {renderMxCard(result)}
 
             {/* Typo suggestion prompt */}
             {result.typoSuggestion && (
@@ -346,7 +534,7 @@ export function SingleChecker() {
                 How this risk score was calculated
               </h3>
               <p className="text-sm text-slate-600 mb-4">
-                Every signal adding or subtracting points is shown below. Score is clamped between 0 and 100.
+                Every signal adding or subtracting points is shown below. Score is clamped between 0 and 100 and updates automatically when DNS MX results arrive.
               </p>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm text-left border-collapse">
@@ -372,7 +560,9 @@ export function SingleChecker() {
                               ? factor.label === 'Baseline score'
                                 ? 'text-slate-600'
                                 : 'text-amber-800'
-                              : 'text-emerald-700'
+                              : factor.points < 0
+                              ? 'text-emerald-700'
+                              : 'text-slate-600'
                           }`}
                         >
                           {factor.points > 0 ? `+${factor.points}` : factor.points}
@@ -429,14 +619,20 @@ export function SingleChecker() {
                   type="button"
                   onClick={() => {
                     setInput(item.input);
-                    setResult(item);
                     setCopied(false);
+                    setResult(item);
+                    if (item.syntaxValid && item.domain && (!item.mx || item.mx.status === 'idle' || item.mx.status === 'checking')) {
+                      const reqId = ++requestIdRef.current;
+                      void runMxForAnalysis(item, reqId);
+                    } else {
+                      requestIdRef.current++;
+                    }
                   }}
                   className="text-left font-mono text-sm text-brand-700 hover:underline underline-offset-2 break-all cursor-pointer"
                 >
                   {item.input}
                 </button>
-                <div className="flex items-center gap-2 text-xs text-slate-600 shrink-0 tabular-nums">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 shrink-0 tabular-nums">
                   <span
                     className={
                       item.syntaxValid ? 'text-emerald-700 font-medium' : 'text-red-700 font-medium'
@@ -444,6 +640,24 @@ export function SingleChecker() {
                   >
                     {item.syntaxValid ? 'Syntax valid' : 'Syntax invalid'}
                   </span>
+                  {item.mx && item.mx.status !== 'idle' && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span
+                        className={
+                          item.mx.status === 'found'
+                            ? 'text-emerald-700'
+                            : item.mx.status === 'error'
+                            ? 'text-amber-800'
+                            : item.mx.status === 'checking'
+                            ? 'text-slate-500'
+                            : 'text-red-700 font-medium'
+                        }
+                      >
+                        {mxStatusShortLabel(item.mx)}
+                      </span>
+                    </>
+                  )}
                   <span aria-hidden="true">·</span>
                   <span>
                     Risk {item.riskScore}/100 ({item.riskLevel})

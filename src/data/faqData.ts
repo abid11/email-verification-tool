@@ -5,14 +5,19 @@ export interface FaqItem {
 
 export const FAQ_ITEMS: FaqItem[] = [
   {
-    question: 'Does this tool verify that an email mailbox actually exists?',
+    question: 'Why did an address with MX records still bounce (554 Relay access denied)?',
     answer:
-      'No. A web browser cannot perform SMTP handshakes, DNS lookups, or MX record checks directly. This tool checks syntax, disposable domain lists, role-based prefixes, free providers, suspected typos, and risk heuristics only. It never confirms whether a mailbox exists, is active, or can receive messages.',
+      'MX records only tell sending servers which mail host handles email for a domain—they do not prove that a specific mailbox exists or that the domain is actively configured on that host. For example, info@macinsluxe.com has valid MX records (5 mx1.hostinger.in, 10 mx2.hostinger.in) yet bounced with "554 5.7.1 Relay access denied" because the mail server rejected the recipient (such as a mailbox or domain not provisioned on that server). Without an SMTP handshake, a browser cannot detect that rejection.',
   },
   {
-    question: 'Are my email addresses sent to a server or stored online?',
+    question: 'Does this tool verify that an email mailbox actually exists?',
     answer:
-      'No. Every single check and bulk analysis runs locally inside your browser using JavaScript. No email addresses ever leave your device. Your recent single-check history is saved only in your browser’s localStorage so you can revisit it later, and you can clear it in one click.',
+      'No. This tool runs syntax, risk heuristics, and a live DNS MX lookup via Google Public DNS (dns.google) to confirm whether the domain has mail exchange records configured. Still, NO SMTP handshake is performed, so mailbox existence and deliverability are NOT guaranteed. A domain with valid MX records can still reject an individual address.',
+  },
+  {
+    question: 'What data is sent over the network when I check an email?',
+    answer:
+      'All syntax checks, disposable domain matching, role-based detection, free-provider checks, typo suggestions, and risk scoring run locally in your browser. For the live DNS MX lookup, ONLY the domain part (never the full email address) is sent to Google Public DNS (dns.google). Full email addresses are never sent to our servers or to dns.google. Recent single-check history is stored only in your browser’s localStorage and can be cleared anytime.',
   },
   {
     question: 'What does “Syntax looks valid” actually mean?',
@@ -27,17 +32,17 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     question: 'How is the 0 to 100 risk score calculated?',
     answer:
-      'The score begins with a small uncertainty baseline of 10 points (because no mailbox check takes place) and adds or subtracts transparent points for each signal detected: syntax validity, disposable domains, suspected typos, role-based prefixes, suspicious keywords, free providers, plus-addressing, and unusual character patterns. Every factor is listed openly below the meter.',
+      'The score begins with a small uncertainty baseline of 10 points (because no SMTP mailbox check takes place) and adds or subtracts transparent points for each signal: syntax validity, disposable domains, suspected typos, role-based prefixes, suspicious keywords, free providers, plus-addressing, and DNS MX results (No MX +45, Null MX +60, NXDOMAIN +60, lookup failed +10, MX found +0). Every factor is listed openly below the meter.',
   },
   {
     question: 'How many rows can Bulk Mode handle?',
     answer:
-      'Bulk Mode is optimised to handle 1,000 or more rows smoothly right inside your browser. It supports newline, comma, or semicolon-separated lists and can also extract email-like strings from pasted paragraphs. Deduplication, sorting, filtering, copying valid-syntax entries, and CSV/TXT downloads all happen locally.',
+      'Bulk Mode is optimised to handle 1,000 or more rows smoothly inside your browser. Syntax and risk analysis run immediately without waiting for DNS. When "Check MX for unique domains" is switched on (default), unique syntax-valid domains are checked via dns.google with a concurrency limit of 5 and per-domain caching, and the table and CSV export update with mx_status and mx_records.',
   },
   {
-    question: 'Does this tool work offline after loading?',
+    question: 'What happens if I am offline or the DNS MX lookup times out?',
     answer:
-      'Yes. Once the page loads in your browser, all rules, disposable domain lists, role prefixes, and typo dictionaries are already present in memory with zero external API calls. Note that external web fonts fall back cleanly to system fonts when offline.',
+      'All syntax checks, disposable domain lists, role-based prefixes, free-provider lists, and typo rules still run locally in your browser. Only the live DNS MX lookup requires an internet connection to dns.google; if it fails or times out after 6 seconds, the tool marks the MX status as "Lookup failed" (unknown, +10 uncertainty points) rather than guessing.',
   },
   {
     question: 'Should I delete every role-based or free email address from my list?',

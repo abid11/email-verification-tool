@@ -1,36 +1,49 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Check,
   Copy,
   Download,
+  Loader2,
   Search,
   Trash2,
 } from 'lucide-react';
 import {
   analyzeBulkEmails,
+  applyMxToAnalysis,
+  computeBulkStats,
   resultsToCsv,
   resultsToTxt,
   type BulkAnalysisResult,
   type EmailAnalysis,
 } from '../lib/emailChecker';
+import {
+  formatMxRecordsCompact,
+  isBadMxStatus,
+  lookupDomainsMxBatch,
+  mxStatusShortLabel,
+  type MxLookupResult,
+} from '../lib/dnsMx';
 
 type FilterMode =
   | 'all'
   | 'valid'
   | 'invalid'
+  | 'no_mx'
   | 'disposable'
   | 'role'
   | 'free'
   | 'typo'
   | 'high';
 
-type SortKey = 'email' | 'syntax' | 'riskScore' | 'domainType';
+type SortKey = 'email' | 'syntax' | 'mxStatus' | 'riskScore' | 'domainType';
 type SortDir = 'asc' | 'desc';
 
 const PAGE_SIZE = 50;
+const MX_CONCURRENCY = 5;
 
 const SAMPLE_LIST = [
+  'info@macinsluxe.com',
   'clare.evans@northbridge-design.co.uk',
   'sarah.miller@gmail.com',
   'SARAH.MILLER@gmail.com',
@@ -55,7 +68,6 @@ const SAMPLE_LIST = [
   'user@guerrillamail.com',
   'fake@trashmail.com',
   'j.brown@yahoo.co.uk',
-  'contact@sample-firm.com',
 ].join('\n');
 
 function downloadTextFile(content: string, filename: string, mimeType: string) {
@@ -73,45 +85,125 @@ function downloadTextFile(content: string, filename: string, mimeType: string) {
 export function BulkChecker() {
   const [rawInput, setRawInput] = useState('');
   const [extractFromProse, setExtractFromProse] = useState(false);
+  const [checkMx, setCheckMx] = useState(true);
   const [bulkResult, setBulkResult] = useState<BulkAnalysisResult | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [mxProgress, setMxProgress] = useState<{ done: number; total: number } | null>(null);
   const [filter, setFilter] = useState<FilterMode>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('riskScore');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [page, setPage] = useState(1);
   const [copiedValid, setCopiedValid] = useState(false);
+  const runIdRef = useRef(0);
 
-  const handleAnalyse = () => {
-    if (!rawInput.trim()) {
-      setBulkResult(null);
-      return;
-    }
-    setIsProcessing(true);
-    // Defer slightly so React paints the busy label on very large pastes (1,000+ rows)
-    window.setTimeout(() => {
-      const analysis = analyzeBulkEmails(rawInput, extractFromProse);
+  const startBulkRun = (text: string, prose: boolean, shouldCheckMx: boolean) => {
+    const currentRun = ++runIdRef.current;
+    const analysis = analyzeBulkEmails(text, prose);
+
+    if (!shouldCheckMx) {
       setBulkResult(analysis);
+      setMxProgress(null);
       setFilter('all');
       setSearchQuery('');
       setPage(1);
       setIsProcessing(false);
+      return;
+    }
+
+    const uniqueDomains = Array.from(
+      new Set(
+        analysis.results
+          .filter((r) => r.syntaxValid && r.domain)
+          .map((r) => r.domain)
+      )
+    );
+
+    const markedChecking: EmailAnalysis[] = analysis.results.map((r) =>
+      r.syntaxValid && r.domain
+        ? {
+            ...r,
+            mx: {
+              domain: r.domain,
+              status: 'checking',
+              records: [],
+              message: 'Checking MX records…',
+            },
+          }
+        : r
+    );
+
+    setBulkResult({
+      ...analysis,
+      results: markedChecking,
+      stats: computeBulkStats(markedChecking, analysis.duplicatesRemoved),
+    });
+    setFilter('all');
+    setSearchQuery('');
+    setPage(1);
+    setIsProcessing(false);
+
+    if (uniqueDomains.length === 0) {
+      setMxProgress(null);
+      return;
+    }
+
+    setMxProgress({ done: 0, total: uniqueDomains.length });
+
+    void lookupDomainsMxBatch(
+      uniqueDomains,
+      MX_CONCURRENCY,
+      (domain: string, mxResult: MxLookupResult, doneCount: number, total: number) => {
+        if (runIdRef.current !== currentRun) return;
+
+        setMxProgress({ done: doneCount, total });
+        setBulkResult((prev) => {
+          if (!prev) return prev;
+          const nextResults = prev.results.map((row) =>
+            row.syntaxValid && row.domain === domain
+              ? applyMxToAnalysis(row, mxResult)
+              : row
+          );
+          return {
+            ...prev,
+            results: nextResults,
+            stats: computeBulkStats(nextResults, prev.duplicatesRemoved),
+          };
+        });
+      },
+      () => runIdRef.current === currentRun
+    ).then(() => {
+      if (runIdRef.current === currentRun) {
+        setMxProgress(null);
+      }
+    });
+  };
+
+  const handleAnalyse = () => {
+    if (!rawInput.trim()) {
+      runIdRef.current++;
+      setBulkResult(null);
+      setMxProgress(null);
+      return;
+    }
+    setIsProcessing(true);
+    // Defer slightly so React paints busy label on large lists (1,000+ rows)
+    window.setTimeout(() => {
+      startBulkRun(rawInput, extractFromProse, checkMx);
     }, 0);
   };
 
   const handleLoadSample = () => {
     setRawInput(SAMPLE_LIST);
     setExtractFromProse(false);
-    const analysis = analyzeBulkEmails(SAMPLE_LIST, false);
-    setBulkResult(analysis);
-    setFilter('all');
-    setSearchQuery('');
-    setPage(1);
+    startBulkRun(SAMPLE_LIST, false, checkMx);
   };
 
   const handleClear = () => {
+    runIdRef.current++;
     setRawInput('');
     setBulkResult(null);
+    setMxProgress(null);
     setSearchQuery('');
     setFilter('all');
     setPage(1);
@@ -124,6 +216,7 @@ export function BulkChecker() {
     const filtered = bulkResult.results.filter((r: EmailAnalysis) => {
       if (filter === 'valid' && !r.syntaxValid) return false;
       if (filter === 'invalid' && r.syntaxValid) return false;
+      if (filter === 'no_mx' && (!r.mx || !isBadMxStatus(r.mx.status))) return false;
       if (filter === 'disposable' && !r.isDisposable) return false;
       if (filter === 'role' && !r.isRoleBased) return false;
       if (filter === 'free' && !r.isFreeProvider) return false;
@@ -131,7 +224,9 @@ export function BulkChecker() {
       if (filter === 'high' && r.riskLevel !== 'High') return false;
 
       if (q) {
-        const hay = `${r.normalized} ${r.notes.join(' ').toLowerCase()} ${r.typoSuggestion ?? ''}`;
+        const hay = `${r.normalized} ${r.notes.join(' ').toLowerCase()} ${
+          r.typoSuggestion ?? ''
+        } ${mxStatusShortLabel(r.mx).toLowerCase()} ${formatMxRecordsCompact(r.mx).toLowerCase()}`;
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -142,6 +237,9 @@ export function BulkChecker() {
       if (sortKey === 'riskScore') return (a.riskScore - b.riskScore) * dir;
       if (sortKey === 'syntax') {
         return (Number(a.syntaxValid) - Number(b.syntaxValid)) * dir;
+      }
+      if (sortKey === 'mxStatus') {
+        return mxStatusShortLabel(a.mx).localeCompare(mxStatusShortLabel(b.mx)) * dir;
       }
       if (sortKey === 'domainType') {
         return a.domainType.localeCompare(b.domainType) * dir;
@@ -185,7 +283,7 @@ export function BulkChecker() {
   const handleDownloadCsv = () => {
     if (!bulkResult) return;
     const csv = resultsToCsv(filteredAndSorted);
-    downloadTextFile(csv, 'email-syntax-risk-report.csv', 'text/csv;charset=utf-8');
+    downloadTextFile(csv, 'email-syntax-risk-mx-report.csv', 'text/csv;charset=utf-8');
   };
 
   const handleDownloadTxt = (validOnly: boolean) => {
@@ -203,6 +301,7 @@ export function BulkChecker() {
         { id: 'all', label: 'All', count: bulkResult.stats.total },
         { id: 'valid', label: 'Syntax valid', count: bulkResult.stats.syntaxValid },
         { id: 'invalid', label: 'Invalid', count: bulkResult.stats.syntaxInvalid },
+        { id: 'no_mx', label: 'No MX', count: bulkResult.stats.noMx },
         { id: 'disposable', label: 'Disposable', count: bulkResult.stats.disposable },
         { id: 'role', label: 'Role-based', count: bulkResult.stats.roleBased },
         { id: 'free', label: 'Free provider', count: bulkResult.stats.freeProvider },
@@ -237,22 +336,33 @@ export function BulkChecker() {
           value={rawInput}
           onChange={(e) => setRawInput(e.target.value)}
           spellCheck={false}
-          placeholder={'alice@example.co.uk\nadmin@company.com, test@mailinator.com\nname@gamil.com; invalid@@x'}
+          placeholder={'info@macinsluxe.com\nadmin@company.com, test@mailinator.com\nname@gamil.com; invalid@@x'}
           className="w-full p-4 font-mono text-sm text-slate-900 bg-slate-50 border border-slate-300 rounded-lg placeholder:text-slate-400 focus:bg-white focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 resize-y"
         />
 
-        <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <label className="inline-flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={extractFromProse}
-              onChange={(e) => setExtractFromProse(e.target.checked)}
-              className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600"
-            />
-            Extract emails from pasted text / paragraphs
-          </label>
+        <div className="mt-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+            <label className="inline-flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={checkMx}
+                onChange={(e) => setCheckMx(e.target.checked)}
+                className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600"
+              />
+              Check MX for unique domains
+            </label>
+            <label className="inline-flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={extractFromProse}
+                onChange={(e) => setExtractFromProse(e.target.checked)}
+                className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600"
+              />
+              Extract emails from pasted text
+            </label>
+          </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 shrink-0">
             {rawInput && (
               <button
                 type="button"
@@ -274,7 +384,9 @@ export function BulkChecker() {
           </div>
         </div>
         <p className="mt-3 text-xs text-slate-500">
-          Built to process 1,000+ rows locally in your browser with automatic case-insensitive deduplication. Nothing is uploaded.
+          Syntax and risk run locally for 1,000+ rows with deduplication. When MX lookup is on, only
+          unique domains (never full email addresses) are queried via <span className="font-mono">dns.google</span>{' '}
+          with concurrency limit 5 and per-domain caching.
         </p>
       </div>
 
@@ -283,13 +395,13 @@ export function BulkChecker() {
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
           {/* Summary KPI strip */}
           <div className="p-5 sm:p-6 border-b border-slate-200">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
               <div>
                 <h2 className="font-display text-lg font-bold text-slate-900">
                   Bulk analysis summary
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Syntax and risk checks only — no SMTP, MX, or DNS mailbox verification performed.
+                  Syntax, risk, and optional domain-only DNS MX lookup — no SMTP mailbox verification performed.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -332,7 +444,33 @@ export function BulkChecker() {
               </div>
             </div>
 
-            <dl className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-4 pt-4 border-t border-slate-100">
+            {/* Live MX progress indicator */}
+            {mxProgress && (
+              <div
+                className="mb-4 p-3 rounded-lg bg-brand-50 border border-brand-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                role="status"
+                aria-live="polite"
+              >
+                <div className="flex items-center gap-2 text-xs font-medium text-brand-900">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-brand-700 shrink-0" aria-hidden="true" />
+                  <span className="tabular-nums">
+                    Checking DNS MX records: {mxProgress.done} / {mxProgress.total} unique domains…
+                  </span>
+                </div>
+                <div className="w-full sm:w-48 h-2 bg-brand-100 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-brand-600 rounded-full transition-all duration-200"
+                    style={{
+                      width: `${Math.round(
+                        (mxProgress.done / Math.max(1, mxProgress.total)) * 100
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-4 pt-4 border-t border-slate-100">
               <div>
                 <dt className="text-xs text-slate-500">Unique total</dt>
                 <dd className="mt-0.5 font-mono text-xl font-semibold text-slate-900 tabular-nums">
@@ -349,6 +487,12 @@ export function BulkChecker() {
                 <dt className="text-xs text-slate-500">Invalid</dt>
                 <dd className="mt-0.5 font-mono text-xl font-semibold text-red-700 tabular-nums">
                   {bulkResult.stats.syntaxInvalid}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">No MX</dt>
+                <dd className="mt-0.5 font-mono text-xl font-semibold text-red-700 tabular-nums">
+                  {bulkResult.stats.noMx}
                 </dd>
               </div>
               <div>
@@ -418,8 +562,8 @@ export function BulkChecker() {
                   setSearchQuery(e.target.value);
                   setPage(1);
                 }}
-                placeholder="Search email or notes…"
-                aria-label="Filter table by email or notes"
+                placeholder="Search email, MX, notes…"
+                aria-label="Filter table by email, MX records, or notes"
                 className="w-full pl-9 pr-3 py-1.5 text-sm bg-white border border-slate-300 rounded-md focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
               />
             </div>
@@ -427,7 +571,7 @@ export function BulkChecker() {
 
           {/* Data table */}
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm border-collapse min-w-[760px]">
+            <table className="w-full text-left text-sm border-collapse min-w-[960px]">
               <thead>
                 <tr className="border-b border-slate-200 bg-white text-xs text-slate-500">
                   <th className="px-5 py-3 font-medium">
@@ -440,7 +584,7 @@ export function BulkChecker() {
                       <ArrowUpDown className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </th>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">
+                  <th className="px-3 py-3 font-medium whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => handleSort('syntax')}
@@ -450,7 +594,18 @@ export function BulkChecker() {
                       <ArrowUpDown className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </th>
-                  <th className="px-4 py-3 font-medium whitespace-nowrap">
+                  <th className="px-3 py-3 font-medium whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('mxStatus')}
+                      className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
+                    >
+                      MX status
+                      <ArrowUpDown className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </th>
+                  <th className="px-3 py-3 font-medium whitespace-nowrap">MX records</th>
+                  <th className="px-3 py-3 font-medium whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => handleSort('domainType')}
@@ -460,7 +615,7 @@ export function BulkChecker() {
                       <ArrowUpDown className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </th>
-                  <th className="px-4 py-3 font-medium">Notes / suggestion</th>
+                  <th className="px-3 py-3 font-medium">Notes / suggestion</th>
                   <th className="px-5 py-3 font-medium text-right whitespace-nowrap">
                     <button
                       type="button"
@@ -476,44 +631,64 @@ export function BulkChecker() {
               <tbody className="divide-y divide-slate-100">
                 {pageRows.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-5 py-10 text-center text-sm text-slate-500">
+                    <td colSpan={7} className="px-5 py-10 text-center text-sm text-slate-500">
                       No rows match the current filter or search query.
                     </td>
                   </tr>
                 ) : (
-                  pageRows.map((row) => (
-                    <tr key={row.normalized} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="px-5 py-3 font-mono text-xs sm:text-sm text-slate-900 break-all max-w-[260px]">
-                        {row.input}
-                      </td>
-                      <td
-                        className={`px-4 py-3 text-xs font-semibold whitespace-nowrap ${
-                          row.syntaxValid ? 'text-emerald-700' : 'text-red-700'
-                        }`}
-                      >
-                        {row.syntaxValid ? 'Valid' : 'Invalid'}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-700 whitespace-nowrap">
-                        {row.domainType}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-600 max-w-[280px]">
-                        {row.notes.join(' · ')}
-                      </td>
-                      <td className="px-5 py-3 text-right whitespace-nowrap font-mono tabular-nums">
-                        <span
-                          className={`text-xs font-semibold ${
-                            row.riskLevel === 'Low'
-                              ? 'text-emerald-700'
-                              : row.riskLevel === 'Medium'
-                              ? 'text-amber-800'
-                              : 'text-red-700'
+                  pageRows.map((row) => {
+                    const mxStatus = row.mx?.status ?? 'idle';
+                    const mxRecords = formatMxRecordsCompact(row.mx);
+                    return (
+                      <tr key={row.normalized} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="px-5 py-3 font-mono text-xs text-slate-900 break-all max-w-[230px]">
+                          {row.input}
+                        </td>
+                        <td
+                          className={`px-3 py-3 text-xs font-semibold whitespace-nowrap ${
+                            row.syntaxValid ? 'text-emerald-700' : 'text-red-700'
                           }`}
                         >
-                          {row.riskScore} · {row.riskLevel}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
+                          {row.syntaxValid ? 'Valid' : 'Invalid'}
+                        </td>
+                        <td
+                          className={`px-3 py-3 text-xs font-medium whitespace-nowrap ${
+                            mxStatus === 'found'
+                              ? 'text-emerald-700'
+                              : isBadMxStatus(mxStatus)
+                              ? 'text-red-700'
+                              : mxStatus === 'error'
+                              ? 'text-amber-800'
+                              : 'text-slate-500'
+                          }`}
+                        >
+                          {mxStatusShortLabel(row.mx)}
+                        </td>
+                        <td className="px-3 py-3 font-mono text-[11px] text-slate-600 max-w-[200px] truncate" title={mxRecords}>
+                          {mxRecords || '—'}
+                        </td>
+                        <td className="px-3 py-3 text-xs text-slate-700 whitespace-nowrap">
+                          {row.domainType}
+                        </td>
+                        <td className="px-3 py-3 text-xs text-slate-600 max-w-[220px]">
+                          {row.notes.join(' · ')}
+                        </td>
+                        <td className="px-5 py-3 text-right whitespace-nowrap font-mono tabular-nums">
+                          <span
+                            className={`text-xs font-semibold ${
+                              row.riskLevel === 'Low'
+                                ? 'text-emerald-700'
+                                : row.riskLevel === 'Medium'
+                                ? 'text-amber-800'
+                                : 'text-red-700'
+                            }`}
+                          >
+                            {row.riskScore} · {row.riskLevel}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>

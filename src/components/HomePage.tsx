@@ -27,8 +27,13 @@ export function HomePage({ mode, onModeChange, onNavigate }: HomePageProps) {
         'Checks missing or multiple @ symbols, spaces, dot placement, allowed characters, local-part (>64) and total (>254) limits, hyphen rules, and TLD formatting.',
     },
     {
+      title: 'Live DNS MX lookup',
+      description:
+        'Queries Google Public DNS (dns.google) using only the domain—never the full email—to detect MX records, Null MX (0 .), missing MX, and NXDOMAIN.',
+    },
+    {
       title: 'Disposable domain list',
-      description: `Screens against ${DISPOSABLE_DOMAINS.size} built-in temporary and throwaway mail domains—including subdomains of known disposable providers—entirely offline.`,
+      description: `Screens locally against ${DISPOSABLE_DOMAINS.size} built-in temporary and throwaway mail domains—including subdomains of known disposable providers.`,
     },
     {
       title: 'Role-based & system prefixes',
@@ -46,7 +51,7 @@ export function HomePage({ mode, onModeChange, onNavigate }: HomePageProps) {
     {
       title: 'Bulk cleaning & CSV/TXT export',
       description:
-        'Handles 1,000+ rows locally with deduplication, prose extraction, search, sorting, filtering, valid-syntax copy, and formula-safe CSV and TXT downloads.',
+        'Handles 1,000+ rows locally with optional unique-domain MX checks, deduplication, filtering, sorting, and CSV export including mx_status and mx_records.',
     },
   ];
 
@@ -57,12 +62,12 @@ export function HomePage({ mode, onModeChange, onNavigate }: HomePageProps) {
       {/* Hero section */}
       <section className="max-w-3xl">
         <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-slate-900 leading-[1.12] text-balance">
-          Check Email Syntax &amp; Risk Online Free
+          Check Email Syntax, Risk &amp; DNS MX Free
         </h1>
         <p className="mt-4 text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl">
           Inspect email formatting, disposable domains, role-based prefixes, free providers,
-          suspected typos, and a transparent 0–100 risk score. Fast, private, and free—no sign-up
-          required.
+          suspected typos, a transparent 0–100 risk score, and live DNS MX records. Fast, free, and
+          no sign-up required.
         </p>
       </section>
 
@@ -74,12 +79,17 @@ export function HomePage({ mode, onModeChange, onNavigate }: HomePageProps) {
       >
         <Info className="w-5 h-5 text-amber-800 shrink-0 mt-0.5" aria-hidden="true" />
         <p className="text-sm text-amber-950 leading-relaxed">
-          <strong className="font-semibold">Honest limitation:</strong> A web browser cannot verify
-          whether a mailbox actually exists or can receive email.{' '}
+          <strong className="font-semibold">How this check works (honest limits):</strong>{' '}
+          This tool runs syntax + risk + live DNS MX lookup via Google Public DNS (
+          <span className="font-mono text-[13px]">dns.google</span>).{' '}
           <strong className="font-semibold">
-            No SMTP, MX, or DNS mailbox check is performed.
+            Only the domain (never the full email address) is sent to dns.google
           </strong>{' '}
-          All checks run locally in your browser—your email addresses are never sent to a server.
+          for the MX query. Still, <strong className="font-semibold">NO SMTP handshake</strong> is
+          performed, so mailbox existence and deliverability are <strong className="font-semibold">NOT guaranteed</strong>—a
+          domain can have MX records yet still bounce (e.g.{' '}
+          <span className="font-mono text-[13px]">554 Relay access denied</span>) if the mailbox is
+          not set up on the mail server.
         </p>
       </div>
 
@@ -135,10 +145,11 @@ export function HomePage({ mode, onModeChange, onNavigate }: HomePageProps) {
       <section className="mt-20 pt-14 border-t border-slate-200" aria-labelledby="how-it-works-heading">
         <div className="max-w-2xl">
           <h2 id="how-it-works-heading" className="font-display text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-            How local email checking works
+            How syntax, risk, and DNS MX checking works
           </h2>
           <p className="mt-2 text-slate-600 leading-relaxed">
-            Every rule executes inside your browser tab in milliseconds with zero network requests.
+            Syntax and risk rules run locally in your browser; only the domain is queried via
+            Google Public DNS (<span className="font-mono text-sm">dns.google</span>) for live MX records.
           </p>
         </div>
 
@@ -149,18 +160,19 @@ export function HomePage({ mode, onModeChange, onNavigate }: HomePageProps) {
               Paste one address or a list
             </h3>
             <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-              Enter a single email to inspect every structural detail, or switch to Bulk List Checker
-              to paste CSV lines, comma-separated entries, or raw text paragraphs containing emails.
+              Enter a single email to inspect syntax, risk, and MX records immediately, or switch to
+              Bulk List Checker to paste CSV lines, comma-separated entries, or raw text paragraphs.
             </p>
           </div>
           <div>
             <p className="font-mono text-xs font-semibold text-brand-700">02</p>
             <h3 className="mt-2 font-display text-lg font-semibold text-slate-900">
-              Inspect rules and risk factors
+              Inspect rules and live MX records
             </h3>
             <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-              Review syntax findings, disposable and role-based matches, provider type, and
-              suspected typos—each mapped to exact positive or negative points on the 0–100 scale.
+              Review syntax findings, disposable and role-based matches, typos, and live DNS MX
+              results (priority/host, Null MX, missing MX, or NXDOMAIN)—each mapped to exact points
+              on the 0–100 risk scale.
             </p>
           </div>
           <div>
@@ -170,7 +182,7 @@ export function HomePage({ mode, onModeChange, onNavigate }: HomePageProps) {
             </h3>
             <p className="mt-2 text-sm text-slate-600 leading-relaxed">
               Apply suggested domain corrections in one click, copy your valid-syntax addresses, or
-              download a structured CSV report or TXT list directly to your device.
+              download a structured CSV report (with mx_status and mx_records) or TXT list.
             </p>
           </div>
         </div>
@@ -190,16 +202,16 @@ export function HomePage({ mode, onModeChange, onNavigate }: HomePageProps) {
         <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="bg-white border border-slate-200 rounded-xl p-6">
             <h3 className="font-display text-base font-semibold text-emerald-900 mb-4">
-              Included in local browser checks
+              Included in this tool
             </h3>
             <ul className="space-y-3 text-sm text-slate-700">
               {[
                 'RFC-aligned syntax rules (length, dots, hyphens, @ count, TLD format)',
+                'Live DNS MX lookup via Google Public DNS (dns.google, domain only)',
+                'Missing MX, Null MX (0 .), and NXDOMAIN detection',
                 'Built-in disposable and temporary email domain matching',
-                'Role-based prefix detection (admin, support, info, noreply, etc.)',
-                'Free consumer provider vs custom/business domain classification',
-                'Damerau-Levenshtein typo suggestions with one-click apply',
-                'Transparent 0–100 risk score with every factor explained',
+                'Role-based prefix, free provider, and Damerau-Levenshtein typo checks',
+                'Transparent 0–100 risk score updated with live MX status',
               ].map((item) => (
                 <li key={item} className="flex items-start gap-2.5">
                   <Check className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
@@ -211,16 +223,16 @@ export function HomePage({ mode, onModeChange, onNavigate }: HomePageProps) {
 
           <div className="bg-white border border-slate-200 rounded-xl p-6">
             <h3 className="font-display text-base font-semibold text-slate-900 mb-4">
-              Not performed in the browser
+              Not performed by this tool
             </h3>
             <ul className="space-y-3 text-sm text-slate-700">
               {[
                 'SMTP mailbox handshakes or RCPT TO existence probes',
-                'Live DNS lookups or MX mail-server record verification',
+                'Catching recipient rejections like 554 Relay access denied on valid-MX domains',
+                'Sending full email addresses to dns.google or our servers',
                 'Catch-all (accept-all) domain detection',
                 'Inbox quota, disabled account, or auto-responder checks',
-                'Real-time spam-trap database queries',
-                'Any server upload, logging, or guarantee of deliverability',
+                'Any guarantee of mailbox existence or deliverability',
               ].map((item) => (
                 <li key={item} className="flex items-start gap-2.5">
                   <X className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" aria-hidden="true" />
@@ -239,7 +251,7 @@ export function HomePage({ mode, onModeChange, onNavigate }: HomePageProps) {
             Built for practical list hygiene
           </h2>
           <p className="mt-2 text-slate-600 leading-relaxed">
-            Lightweight, accessible, and offline-ready after the page loads.
+            Lightweight, accessible, and transparent about both syntax checks and DNS MX limits.
           </p>
         </div>
 

@@ -66,9 +66,9 @@ export default function App() {
 
   // Sync page title, meta description, Open Graph, and canonical URL per route
   useEffect(() => {
-    let title = 'Email Verification Tool — Check Email Syntax & Risk Online Free';
+    let title = 'Email Verification Tool — Check Email Syntax, Risk & DNS MX Free';
     let description =
-      'Check email syntax, disposable domains, role-based addresses, typos, and risk scores free in your browser. Local-only analysis with no SMTP or mailbox checks.';
+      'Check email syntax, disposable domains, typos, risk scores, and live DNS MX records via dns.google (domain only). No SMTP handshake; mailbox existence is not guaranteed.';
     const canonical = `${BASE_CANONICAL}${path === '/' ? '/' : path}`;
 
     if (path === '/blog') {
@@ -87,11 +87,11 @@ export default function App() {
     } else if (path === '/about') {
       title = 'About — Email Verification Tool';
       description =
-        'Learn how our browser-only email syntax and risk checker works, why honesty comes first, and why no SMTP mailbox check is performed.';
+        'Learn how our syntax, risk, and live DNS MX checker works via dns.google (domain only), why honesty comes first, and why no SMTP handshake is performed.';
     } else if (path === '/privacy') {
       title = 'Privacy Policy — Email Verification Tool';
       description =
-        'Every email check runs locally in your browser. Read how localStorage history, cookie preferences, and privacy are handled.';
+        'Syntax and risk run locally; only the domain (never the full email address) is sent to dns.google for MX checks. Read how localStorage and privacy are handled.';
     } else if (path === '/contact') {
       title = 'Contact — Email Verification Tool';
       description =

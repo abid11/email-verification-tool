@@ -7,6 +7,15 @@ import {
   SUSPICIOUS_LOCAL_KEYWORDS,
   TLD_TYPOS,
 } from './emailLists';
+import {
+  formatMxRecordsCompact,
+  isBadMxStatus,
+  mxStatusCsvValue,
+  mxStatusShortLabel,
+  type MxLookupResult,
+} from './dnsMx';
+
+export type { MxLookupResult };
 
 export type RiskLevel = 'Low' | 'Medium' | 'High';
 
@@ -42,6 +51,7 @@ export interface EmailAnalysis {
   riskScore: number;
   riskLevel: RiskLevel;
   riskFactors: RiskFactor[];
+  mx?: MxLookupResult;
   notes: string[];
   checkedAt: string;
 }
@@ -65,6 +75,9 @@ export interface BulkSummaryStats {
   highRisk: number;
   mediumRisk: number;
   lowRisk: number;
+  noMx: number;
+  mxFound: number;
+  mxError: number;
   duplicatesRemoved: number;
 }
 
@@ -644,6 +657,82 @@ export function extractEmailsFromText(
   return { emails, duplicatesRemoved, rawCount: candidates.length };
 }
 
+export function applyMxToAnalysis(
+  analysis: EmailAnalysis,
+  mx: MxLookupResult
+): EmailAnalysis {
+  // Strip any previously added MX factor / MX note so re-checks stay idempotent
+  const baseFactors = analysis.riskFactors.filter((f) => !f.label.startsWith('DNS MX'));
+  const baseNotes = analysis.notes.filter(
+    (n) =>
+      !n.startsWith('No MX') &&
+      !n.startsWith('Null MX') &&
+      !n.startsWith('NXDOMAIN') &&
+      !n.startsWith('MX lookup') &&
+      !n.startsWith('MX found') &&
+      n !== 'No major syntax or risk flags'
+  );
+
+  const nextFactors = [...baseFactors];
+  const nextNotes = [...baseNotes];
+
+  if (mx.status === 'found') {
+    nextFactors.push({
+      label: 'DNS MX records found',
+      points: 0,
+      detail:
+        'MX records found — domain is set up to receive email, mailbox still not guaranteed.',
+    });
+  } else if (mx.status === 'no_mx') {
+    nextFactors.push({
+      label: 'DNS MX — no records found',
+      points: 45,
+      detail:
+        'Domain has no MX records and cannot receive email via MX — very likely to bounce.',
+    });
+    nextNotes.push('No MX records');
+  } else if (mx.status === 'null_mx') {
+    nextFactors.push({
+      label: 'DNS MX — Null MX (0 .)',
+      points: 60,
+      detail: 'Domain declares Null MX (0 .) indicating it accepts no email.',
+    });
+    nextNotes.push('Null MX (0 .)');
+  } else if (mx.status === 'nxdomain') {
+    nextFactors.push({
+      label: 'DNS MX — NXDOMAIN',
+      points: 60,
+      detail: 'Domain does not exist in DNS (status 3 NXDOMAIN).',
+    });
+    nextNotes.push('NXDOMAIN (domain does not exist)');
+  } else if (mx.status === 'error') {
+    nextFactors.push({
+      label: 'DNS MX lookup failed',
+      points: 10,
+      detail: mx.message || 'Lookup failed or timed out — mail setup is unknown.',
+    });
+    nextNotes.push('MX lookup failed');
+  }
+
+  const rawScore = nextFactors.reduce((sum, f) => sum + f.points, 0);
+  const riskScore = Math.max(0, Math.min(100, Math.round(rawScore)));
+  const riskLevel: RiskLevel =
+    riskScore <= 29 ? 'Low' : riskScore <= 59 ? 'Medium' : 'High';
+
+  if (nextNotes.length === 0) {
+    nextNotes.push('No major syntax or risk flags');
+  }
+
+  return {
+    ...analysis,
+    mx,
+    riskScore,
+    riskLevel,
+    riskFactors: nextFactors,
+    notes: nextNotes,
+  };
+}
+
 export function computeBulkStats(
   results: EmailAnalysis[],
   duplicatesRemoved: number
@@ -658,6 +747,9 @@ export function computeBulkStats(
   let highRisk = 0;
   let mediumRisk = 0;
   let lowRisk = 0;
+  let noMx = 0;
+  let mxFound = 0;
+  let mxError = 0;
 
   for (const r of results) {
     if (r.syntaxValid) syntaxValid++;
@@ -670,6 +762,11 @@ export function computeBulkStats(
     if (r.riskLevel === 'High') highRisk++;
     else if (r.riskLevel === 'Medium') mediumRisk++;
     else lowRisk++;
+    if (r.mx) {
+      if (isBadMxStatus(r.mx.status)) noMx++;
+      else if (r.mx.status === 'found') mxFound++;
+      else if (r.mx.status === 'error') mxError++;
+    }
   }
 
   return {
@@ -684,6 +781,9 @@ export function computeBulkStats(
     highRisk,
     mediumRisk,
     lowRisk,
+    noMx,
+    mxFound,
+    mxError,
     duplicatesRemoved,
   };
 }
@@ -722,6 +822,8 @@ export function resultsToCsv(results: EmailAnalysis[]): string {
     'role_based',
     'free_provider',
     'typo_suggestion',
+    'mx_status',
+    'mx_records',
     'risk_score',
     'risk_level',
     'notes',
@@ -735,6 +837,8 @@ export function resultsToCsv(results: EmailAnalysis[]): string {
       csvCell(r.isRoleBased ? 'yes' : 'no'),
       csvCell(r.isFreeProvider ? 'yes' : 'no'),
       csvCell(r.typoSuggestion ?? ''),
+      csvCell(mxStatusCsvValue(r.mx)),
+      csvCell(formatMxRecordsCompact(r.mx)),
       csvCell(r.riskScore),
       csvCell(r.riskLevel),
       csvCell(r.notes.join('; ')),
@@ -750,10 +854,13 @@ export function resultsToTxt(results: EmailAnalysis[], validOnly = false): strin
 }
 
 export function formatSingleReport(result: EmailAnalysis): string {
+  const mxRecordsText = formatMxRecordsCompact(result.mx);
   const lines = [
-    `Email Syntax & Risk Check (Local Browser Analysis — No SMTP/MX check performed)`,
+    `Email Syntax, Risk & DNS MX Check (No SMTP mailbox check performed)`,
     `Address: ${result.input}`,
     `Syntax: ${result.syntaxStatus}`,
+    `DNS MX Status: ${mxStatusShortLabel(result.mx)}`,
+    `DNS MX Records: ${mxRecordsText || (result.mx?.status === 'found' ? '—' : result.mx?.message || 'Not checked')}`,
     `Risk Score: ${result.riskScore}/100 (${result.riskLevel})`,
     `Local Part: ${result.localPart || '—'}`,
     `Domain: ${result.domain || '—'} (${result.domainType})`,
@@ -769,5 +876,8 @@ export function formatSingleReport(result: EmailAnalysis): string {
   if (result.syntaxErrors.length > 0) {
     lines.push(`Syntax Issues: ${result.syntaxErrors.join(' | ')}`);
   }
+  lines.push(
+    `Note: MX lookup uses dns.google (domain only, never full email). No SMTP handshake is run, so a domain with MX records can still bounce (e.g. 554 Relay access denied).`
+  );
   return lines.join('\n');
 }

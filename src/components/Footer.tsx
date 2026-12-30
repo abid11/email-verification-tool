@@ -26,9 +26,9 @@ export function Footer({ onNavigate, onResetCookies }: FooterProps) {
               Email Verification Tool
             </a>
             <p className="mt-3 text-sm leading-relaxed text-slate-600 max-w-sm">
-              Free, privacy-first email syntax and risk checker. All analysis runs locally inside
-              your browser—no SMTP, MX, or DNS mailbox checks are performed, and email addresses are
-              never transmitted to a server.
+              Free email syntax, risk, and live DNS MX checker. Syntax and risk run locally; only
+              the domain (never the full email address) is queried via dns.google for MX records. No
+              SMTP handshake is performed, so mailbox existence is not guaranteed.
             </p>
           </div>
 
