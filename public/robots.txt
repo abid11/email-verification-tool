@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://email-verification-tool.vercel.app/sitemap.xml

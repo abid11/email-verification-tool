@@ -1,0 +1,6 @@
+{
+  "name": "Email Verification Tool",
+  "description": "Free browser-based email syntax and risk checker with disposable domain detection, typo suggestions, role-based checks, and bulk CSV/TXT export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

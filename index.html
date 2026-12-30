@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Email Verification Tool — Check Email Syntax &amp; Risk Online Free</title>
+    <meta
+      name="description"
+      content="Check email syntax, disposable domains, role-based addresses, typos, and risk scores free in your browser. Local-only analysis with no SMTP or mailbox checks."
+    />
+    <meta
+      name="keywords"
+      content="email verification tool, email syntax checker, disposable email detector, bulk email checker, email typo checker, role based email checker, email risk score, free email validator"
+    />
+    <link rel="canonical" href="https://email-verification-tool.vercel.app/" />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#0B6E8C" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_GB" />
+    <meta property="og:site_name" content="Email Verification Tool" />
+    <meta property="og:url" content="https://email-verification-tool.vercel.app/" />
+    <meta property="og:title" content="Email Verification Tool — Check Email Syntax &amp; Risk Online Free" />
+    <meta
+      property="og:description"
+      content="Check email syntax, disposable domains, role-based addresses, typos, and risk scores free in your browser. No emails are sent to a server."
+    />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Email Verification Tool — Check Email Syntax &amp; Risk Online Free" />
+    <meta
+      name="twitter:description"
+      content="Check email syntax, disposable domains, role-based addresses, typos, and risk scores locally in your browser."
+    />
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&family=Public+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Structured Data: WebApplication -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Email Verification Tool",
+        "url": "https://email-verification-tool.vercel.app/",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "All",
+        "inLanguage": "en-GB",
+        "description": "Free browser-based email syntax and risk checker featuring disposable domain detection, role-based detection, free provider detection, typo suggestions, transparent 0-100 risk scoring, and bulk CSV/TXT export. No SMTP, MX, or DNS mailbox checks are performed; all analysis runs locally in the browser.",
+        "featureList": [
+          "Detailed email syntax checking",
+          "Disposable and temporary domain detection",
+          "Role-based prefix detection",
+          "Free provider vs custom domain classification",
+          "Edit-distance typo suggestions with one-click apply",
+          "Transparent 0-100 risk score breakdown",
+          "Bulk email extraction, filtering, sorting, CSV and TXT export",
+          "Local browser-only execution with recent checks history"
+        ],
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "GBP"
+        }
+      }
+    </script>
+
+    <!-- Structured Data: FAQPage -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Does this tool verify that an email mailbox actually exists?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. A web browser cannot perform SMTP handshakes, DNS lookups, or MX record checks directly. This tool checks syntax, disposable domain lists, role-based prefixes, free providers, typo patterns, and risk heuristics only. It never confirms whether a mailbox exists or can receive mail."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Are my email addresses sent to a server or stored online?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Every check runs completely inside your browser using JavaScript. No email addresses leave your device. Recent single-check history is stored only in your browser's localStorage and can be cleared at any time."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What does 'Syntax looks valid' mean?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "It means the address follows the structural format rules commonly accepted on the modern web: a single @ symbol, valid local-part and domain lengths, properly formatted domain labels, and a plausible top-level domain. It does not guarantee delivery."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How are typo suggestions generated?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "The tool compares the domain and top-level domain against common email providers and frequent misspellings using edit-distance matching (Damerau-Levenshtein) and a curated typo table. Suggestions such as gamil.com to gmail.com can be applied in one click."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How is the 0 to 100 risk score calculated?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "The score starts at a low baseline and adds or subtracts transparent points for each detected signal, including invalid syntax, disposable domains, role-based prefixes, suspected typos, suspicious keywords, free providers, plus-addressing, and unusual character patterns. You can inspect every factor in the breakdown."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How many emails can I analyse in Bulk Mode?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Bulk Mode is designed to process 1,000 or more email addresses efficiently inside your browser. It supports newline, comma, and semicolon-separated lists as well as extracting email-like strings from pasted text, then lets you filter, sort, copy, and export to CSV or TXT."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does this tool work offline?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Once the page and its assets are loaded in your browser, all syntax rules, disposable domain lists, role prefixes, and typo checks run locally with no external API calls."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Should I delete all role-based or free email addresses from my list?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Not automatically. Addresses like hello@company.com or a personal Gmail address can be completely legitimate depending on your audience. Treat risk flags as signals to review, not absolute reasons to reject a contact."
+            }
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body class="bg-[#F6F8FB] text-slate-900 antialiased">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
